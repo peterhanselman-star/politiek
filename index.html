@@ -103,6 +103,19 @@ body.met-balk{padding-bottom:calc(200px + env(safe-area-inset-bottom))}
 .dpknop.wa{background:#25d366;color:#000}.dpknop.mail{background:var(--blauw)}
 .dpplaatje{display:block;width:100%;border-radius:14px;margin:6px 0 10px;-webkit-touch-callout:default}
 .dptekst{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:19px;line-height:1.35;background:#000;color:#e5e5ea;border-radius:14px;padding:14px;margin:10px 0;max-height:40vh;overflow:auto}
+.knop.tekstknop{background:#3a3a3c}
+.tekstvak:empty{display:none}
+.tekstvak{margin-top:12px}
+.motietekst{background:#000;border-radius:16px;padding:16px;border:1px solid #3a3a3c}
+.mtkop{font-size:23px;font-weight:800;letter-spacing:.3px;line-height:1.3}
+.mtdatum{font-size:19px;color:var(--sub);margin:4px 0 10px}
+.motietekst p{font-size:23px;line-height:1.45;margin:0 0 14px;overflow-wrap:anywhere}
+.mtlang{font-size:19px;color:var(--oranje);margin-top:6px}
+.mtbron{font-size:16px;color:var(--grijs);margin-top:10px}
+.laden{font-size:22px;color:var(--sub);padding:14px 4px}
+.laden::before{content:'';display:inline-block;width:20px;height:20px;margin-right:10px;vertical-align:-3px;border:3px solid #555;border-top-color:#fff;border-radius:50%;animation:draai 1s linear infinite}
+@keyframes draai{to{transform:rotate(360deg)}}
+.fout{font-size:22px;font-weight:700;color:var(--rood);padding:8px 0}
 </style>
 </head>
 <body>
@@ -110,6 +123,7 @@ body.met-balk{padding-bottom:calc(200px + env(safe-area-inset-bottom))}
 <main id="main"></main>
 <nav><button id="nav-st" onclick="go('#/')">Stemmingen</button><button id="nav-pa" onclick="go('#/partijen')">Partijen</button></nav>
 <script src="lib.js"></script>
+<script src="pdftekst.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

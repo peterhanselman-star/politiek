@@ -3,7 +3,7 @@
   var L = window.PolitiekLib;
   var CACHE_KEY = 'politiek-nieuw-v2';
   var ALLES = [], BYID = {}, META = {}, PARTIJEN = [];
-  var staat = { soort: 'Alles', q: '', datum: '', stem: 'Alles', eens: 'Alles', toon: 30, open: {}, kies: [] };
+  var staat = { soort: 'Alles', q: '', datum: '', stem: 'Alles', eens: 'Alles', toon: 30, open: {}, kies: [], tekstOpen: {} };
   var main = document.getElementById('main');
   var MAAND = ['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
   var DAG = ['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'];
@@ -148,6 +148,8 @@
       if (Object.keys(r.p).some(function (n) { return typeof r.p[n] !== 'string'; })) h += '<div class="noot">½ = fractie stemde verdeeld.</div>';
       if (r.vg) h += '<div class="noot">Achteraf als vergissing gemeld door: ' + r.vg.map(label).map(esc).join(', ') + '. De uitslag blijft zoals gestemd.</div>';
       if (r.ti && r.o && r.ti !== r.o) h += '<div class="noot">Hoort bij: ' + esc(r.ti) + '</div>';
+      if (r.di) h += '<button class="knop tekstknop" data-tekst="' + r.id + '">' + (staat.tekstOpen[r.id] ? 'Verberg tekst ▴' : 'Toon tekst ▾') + '</button>' +
+        '<div class="tekstvak" id="tv-' + r.id + '">' + (staat.tekstOpen[r.id] ? tekstHtml(r) : '') + '</div>';
       h += '<a class="link" href="' + esc(L.tkLink(r)) + '" target="_blank" rel="noopener">Bekijk op tweedekamer.nl ›</a>';
       h += '<button class="knop deel" data-deel="' + r.id + '">Deel ↗︎</button>';
       if (!altijdOpen) h += '<button class="knop" data-dicht="' + r.id + '">Partijen verbergen ▴</button>';
@@ -182,7 +184,84 @@
     nieuw.querySelectorAll('[data-dicht]').forEach(function (b) { b.onclick = function () { delete staat.open[id]; vervangKaart(id); }; });
     koppelDeelKaart(nieuw);
   }
+  /* ---------- tekst van de motie / het amendement ---------- */
+  var TEKST_KEY = 'politiek-teksten-v1', TEKST_MAX = 80, LANG = 6000;
+  var API_DOC = 'https://gegevensmagazijn.tweedekamer.nl/OData/v4/2.0/Document';
+  var bezig = {};
+  function tekstCache() { try { return JSON.parse(localStorage.getItem(TEKST_KEY)) || {}; } catch (e) { return {}; } }
+  function bewaarTekst(di, v) {
+    var c = tekstCache(); c[di] = v;
+    var ks = Object.keys(c).sort(function (a, b) { return (c[a].ts || 0) - (c[b].ts || 0); });
+    while (ks.length > TEKST_MAX) delete c[ks.shift()];
+    for (var poging = 0; poging < 5; poging++) {
+      try { localStorage.setItem(TEKST_KEY, JSON.stringify(c)); return; }
+      catch (e) { ks = Object.keys(c).sort(function (a, b) { return (c[a].ts || 0) - (c[b].ts || 0); }); ks.slice(0, Math.ceil(ks.length / 2)).forEach(function (k) { if (k !== di) delete c[k]; }); }
+    }
+  }
+  function pdfUrl(g) { return API_DOC + '(' + g + ')/resource'; }
+  function haalTekst(r) {
+    var c = tekstCache()[r.di];
+    if (c && c.a) return Promise.resolve(c);
+    if (!window.PdfTekst || typeof DecompressionStream === 'undefined') return Promise.reject({ g: c && c.g });
+    var g = null;
+    return fetch(API_DOC + "?$filter=DocumentNummer%20eq%20'" + encodeURIComponent(r.di) + "'&$select=Id").then(function (x) { if (!x.ok) throw new Error('HTTP ' + x.status); return x.json(); })
+      .then(function (j) { g = j.value && j.value[0] && j.value[0].Id; if (!g) throw new Error('geen document'); return fetch(pdfUrl(g)); })
+      .then(function (x) { if (!x.ok) throw new Error('HTTP ' + x.status); return x.arrayBuffer(); })
+      .then(function (b) { return PdfTekst.leesBestand(new Uint8Array(b)); })
+      .then(function (res) {
+        var st = PdfTekst.stuk(res.alineas);
+        if (!st.datum && st.alineas.length && /^(Voorgesteld|Ontvangen)\b/.test(st.alineas[0])) st.datum = st.alineas.shift();
+        if (!st.alineas.join(' ').trim() || st.alineas.join(' ').length < 30) throw new Error('geen leesbare tekst');
+        var v = { g: g, k: st.kop, d: st.datum, a: st.alineas, w: !!res.docx, ts: Date.now() };
+        bewaarTekst(r.di, v); return v;
+      })
+      .catch(function (e) { throw { g: g, e: e }; });
+  }
+  function tekstHtml(r) {
+    var c = tekstCache()[r.di];
+    if (!c || !c.a) return '<div class="laden">Tekst ophalen…</div>';
+    var h = '<div class="motietekst">';
+    if (c.k) h += '<div class="mtkop">' + esc(c.k.toUpperCase()) + '</div>';
+    if (c.d) h += '<div class="mtdatum">' + esc(c.d) + '</div>';
+    var n = 0, i;
+    for (i = 0; i < c.a.length; i++) { if (n > LANG && i > 3) break; n += c.a[i].length; h += '<p>' + esc(c.a[i]) + '</p>'; }
+    if (i < c.a.length) h += '<div class="mtlang">De tekst is lang; hierboven staat het begin.</div>';
+    h += '<a class="link" href="' + esc(pdfUrl(c.g)) + '" target="_blank" rel="noopener">Open het hele stuk' + (c.w ? ' (Word)' : ' (PDF)') + ' ›</a>';
+    h += '<div class="mtbron">Tekst uit het officiële stuk van de Tweede Kamer.</div>';
+    return h + '</div>';
+  }
+  function laadTekst(r) {
+    var vak = document.getElementById('tv-' + r.id); if (!vak) return;
+    var c = tekstCache()[r.di];
+    if (c && c.a) { vak.innerHTML = tekstHtml(r); return; }
+    vak.innerHTML = '<div class="laden">Tekst ophalen…</div>';
+    if (bezig[r.id]) return; bezig[r.id] = 1;
+    haalTekst(r).then(function () {
+      delete bezig[r.id]; var v = document.getElementById('tv-' + r.id); if (v && staat.tekstOpen[r.id]) v.innerHTML = tekstHtml(r);
+    }, function (err) {
+      delete bezig[r.id]; var v = document.getElementById('tv-' + r.id); if (!v) return;
+      v.innerHTML = '<div class="fout">Tekst niet opgehaald.</div>' + (err && err.g ? '<a class="link" href="' + esc(pdfUrl(err.g)) + '" target="_blank" rel="noopener">Open het stuk zelf ›</a>' : '') +
+        '<div class="noot">Gebruik anders “Bekijk op tweedekamer.nl” hieronder.</div>';
+    });
+  }
+  function koppelTekst(el) {
+    el.querySelectorAll('[data-tekst]').forEach(function (b) {
+      var r = BYID[b.dataset.tekst];
+      b.onclick = function () {
+        if (staat.tekstOpen[r.id]) { delete staat.tekstOpen[r.id]; document.getElementById('tv-' + r.id).innerHTML = ''; b.textContent = 'Toon tekst ▾'; }
+        else { staat.tekstOpen[r.id] = 1; b.textContent = 'Verberg tekst ▴'; laadTekst(r); }
+      };
+      if (staat.tekstOpen[r.id] && !(tekstCache()[r.di] || {}).a) laadTekst(r);
+    });
+  }
+  function tekstVoorDelen(r) {
+    var c = r.di && tekstCache()[r.di];
+    if (!c || !c.a) return '';
+    return (c.k ? c.k.toUpperCase() + '\n' : '') + (c.d ? c.d + '\n' : '') + '\n' + c.a.join('\n\n');
+  }
+
   function koppelDeelKaart(el) {
+    koppelTekst(el);
     el.querySelectorAll('[data-deel]').forEach(function (b) { b.onclick = function () { deelKaart(BYID[b.dataset.deel]); }; });
   }
 
@@ -436,7 +515,8 @@
   }
 
   function deelKaart(r) {
-    var titel = 'Stemming Tweede Kamer, ' + kortDatum(r.d), tekst = kaartTekst(r);
+    var titel = 'Stemming Tweede Kamer, ' + kortDatum(r.d), tekst = kaartTekst(r), mt = tekstVoorDelen(r);
+    if (mt) { var reg = tekst.split('\n'); var link = reg.pop(); tekst = reg.join('\n') + '\n— Tekst —\n' + mt + '\n\n' + link; }
     var oud = document.getElementById('deelpaneel'); if (oud) oud.remove();
     var cv = tekenKaart(r), url = cv.toDataURL('image/png'), naam = 'stemming-' + r.d + '-' + (r.zn || 'tk') + '.png', file = null;
     cv.toBlob(function (b) { if (b) file = new File([b], naam, { type: 'image/png' }); }, 'image/png');
@@ -560,7 +640,7 @@
   }
   window.addEventListener('hashchange', function () { route(); });
   window.Politiek = { staat: staat, route: route, alle: function () { return ALLES; }, huidig: function () { return HUIDIG; },
-    kaartTekst: function (id) { return kaartTekst(BYID[id]); }, kopTitel: function (id) { return kopTitel(BYID[id]); }, plaatje: function (id) { return tekenKaart(BYID[id]).toDataURL('image/png'); }, kopVoor: kopTitel, partijTekst: partijTekst, vergelijkTekst: vergelijkTekst, telEens: telEens, waLink: waLink, mailLink: mailLink, pasIn: pasIn, deelPaneel: deelPaneel };
+    kaartTekst: function (id) { return kaartTekst(BYID[id]); }, kopTitel: function (id) { return kopTitel(BYID[id]); }, tekstCache: tekstCache, deelTekstKaart: function (id) { var r = BYID[id], t = kaartTekst(r), mt = tekstVoorDelen(r); if (mt) { var reg = t.split('\n'); var l = reg.pop(); t = reg.join('\n') + '\n— Tekst —\n' + mt + '\n\n' + l; } return t; }, plaatje: function (id) { return tekenKaart(BYID[id]).toDataURL('image/png'); }, kopVoor: kopTitel, partijTekst: partijTekst, vergelijkTekst: vergelijkTekst, telEens: telEens, waLink: waLink, mailLink: mailLink, pasIn: pasIn, deelPaneel: deelPaneel };
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
   start();
 })();
