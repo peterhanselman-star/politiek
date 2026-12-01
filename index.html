@@ -24,15 +24,15 @@ main{padding:12px 12px 0}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
 .chip{font-size:20px;font-weight:700;padding:10px 14px;border-radius:24px;border:2px solid #48484a;background:var(--card);color:var(--txt)}
 .chip.aan{background:var(--txt);color:#000;border-color:var(--txt)}
-.zoek{display:flex;gap:8px;margin-bottom:10px}
+.zoek{display:flex;gap:8px;margin-bottom:8px}
 .zoek input{flex:1;min-width:0;font-size:22px;padding:12px 14px;border-radius:14px;border:2px solid #48484a;background:var(--card);color:var(--txt)}
 .zoek select{flex:1;min-width:0;font-size:21px;font-weight:700;padding:12px 10px;border-radius:14px;border:2px solid #48484a;background:var(--card);color:var(--txt);-webkit-appearance:none;appearance:none}
-.datumknop{position:relative;flex:1;font-size:21px;font-weight:700;padding:12px 14px;border-radius:14px;border:2px solid #48484a;background:var(--card);color:var(--txt)}
+.datumknop{position:relative;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:21px;font-weight:700;padding:12px 14px;border-radius:14px;border:2px solid #48484a;background:var(--card);color:var(--txt)}
 .datumknop.gekozen{border-color:var(--txt)}
 .datumknop input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;border:0}
 .wis{font-size:20px;font-weight:700;padding:0 14px;border-radius:14px;border:2px solid #48484a;background:var(--card);color:var(--txt)}
-.telling{font-size:19px;color:var(--sub);margin:4px 4px 10px}
-.kaart{background:var(--card);border-radius:20px;padding:18px 16px;margin-bottom:14px}
+.telling{font-size:19px;color:var(--sub);margin:2px 4px 8px}
+.kaart{background:var(--card);border-radius:20px;padding:14px 16px 18px;margin-bottom:14px}
 .kop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .datum{font-size:21px;font-weight:700;color:var(--sub)}
 .soort{font-size:16px;font-weight:800;letter-spacing:.5px;text-transform:uppercase;background:var(--card2);color:var(--sub);padding:5px 10px;border-radius:10px;white-space:nowrap}
@@ -106,6 +106,8 @@ body.met-balk{padding-bottom:calc(200px + env(safe-area-inset-bottom))}
 .knop.tekstknop{background:#3a3a3c}
 .tekstvak:empty{display:none}
 .tekstvak{margin-top:12px}
+.deelplaatje{display:block;width:min(100%,600px);height:auto;margin:0 auto 4px;border-radius:14px}
+@media (max-width:600px){.deelplaatje{width:calc(100% + 56px);max-width:none;margin:-14px -28px 4px;border-radius:0}}
 .motietekst{background:#000;border-radius:16px;padding:16px;border:1px solid #3a3a3c}
 .mtkop{font-size:23px;font-weight:800;letter-spacing:.3px;line-height:1.3}
 .mtdatum{font-size:19px;color:var(--sub);margin:4px 0 10px}

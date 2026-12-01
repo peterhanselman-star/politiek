@@ -99,20 +99,23 @@
   }
 
   function filterHtml(metStem) {
-    var h = '<div class="zoek"><input id="q" type="search" placeholder="Zoek onderwerp…" value="' + esc(staat.q) + '" enterkeyhint="search"></div>';
-    h += '<div class="zoek"><select id="soort">' + SOORTEN.map(function (s) {
+    var wis = staat.datum || staat.q || staat.soort !== 'Alles' || (metStem === true && staat.stem !== 'Alles') || (metStem === 'vergelijk' && staat.eens !== 'Alles') ? '<button class="wis" id="wis">Wis</button>' : '';
+    var soort = '<select id="soort">' + SOORTEN.map(function (s) {
       return '<option value="' + s[0] + '"' + (staat.soort === s[0] ? ' selected' : '') + '>' + (s[0] === 'Alles' ? 'Alle soorten' : s[1]) + '</option>';
     }).join('') + '</select>';
+    var datum = '<div class="datumknop' + (staat.datum ? ' gekozen' : '') + '"><span>' + (staat.datum ? '📅 ' + kortDatum(staat.datum) : '📅 Alle datums') + '</span>' +
+      '<input id="dt" type="date" min="' + (META.start || '') + '" value="' + esc(staat.datum) + '" aria-label="Kies datum"></div>';
+    var zoek = '<input id="q" type="search" placeholder="Zoek onderwerp…" value="' + esc(staat.q) + '" enterkeyhint="search">';
+    /* tab Stemmingen: soort en datum naast elkaar, zodat het eerste kaartje (met Toon tekst) hoger in beeld staat */
+    if (!metStem) return '<div class="zoek">' + zoek + wis + '</div><div class="zoek">' + soort + datum + '</div>';
+    var h = '<div class="zoek">' + zoek + '</div><div class="zoek">' + soort;
     if (metStem === 'vergelijk') h += '<select id="eens">' + [['Alles', 'Alles'], ['E', 'Alleen eens'], ['O', 'Alleen oneens']].map(function (s) {
       return '<option value="' + s[0] + '"' + (staat.eens === s[0] ? ' selected' : '') + '>' + s[1] + '</option>';
     }).join('') + '</select>';
-    else if (metStem) h += '<select id="stem">' + [['Alles', 'Alle stemmen'], ['V', 'Voor'], ['T', 'Tegen'], ['N', 'Niet gestemd']].map(function (s) {
+    else h += '<select id="stem">' + [['Alles', 'Alle stemmen'], ['V', 'Voor'], ['T', 'Tegen'], ['N', 'Niet gestemd']].map(function (s) {
       return '<option value="' + s[0] + '"' + (staat.stem === s[0] ? ' selected' : '') + '>' + s[1] + '</option>';
     }).join('') + '</select>';
-    h += '</div><div class="zoek"><div class="datumknop' + (staat.datum ? ' gekozen' : '') + '"><span>' + (staat.datum ? '📅 ' + kortDatum(staat.datum) : '📅 Alle datums') + '</span>' +
-      '<input id="dt" type="date" min="' + (META.start || '') + '" value="' + esc(staat.datum) + '" aria-label="Kies datum"></div>' +
-      (staat.datum || staat.q || staat.soort !== 'Alles' || (metStem === true && staat.stem !== 'Alles') || (metStem === 'vergelijk' && staat.eens !== 'Alles') ? '<button class="wis" id="wis">Wis</button>' : '') + '</div>';
-    return h;
+    return h + '</div><div class="zoek">' + datum + wis + '</div>';
   }
   function koppelFilters(her) {
     document.getElementById('soort').onchange = function () { staat.soort = this.value; staat.toon = 30; her(); };
@@ -137,24 +140,32 @@
   }
   function kaartHtml(r, altijdOpen) {
     var open = altijdOpen || staat.open[r.id];
-    var h = '<div class="kaart" id="k-' + r.id + '"><div class="kop"><span class="datum">' + datumNL(r.d) + '</span><span class="soort">' + esc(soortLabel(r)) + '</span></div>' +
-      '<div class="titel">' + esc(r.o || r.ti) + '</div>';
-    if (r.ks) h += '<div class="regel">Kamerstuk <b>' + esc(r.ks) + '</b></div>';
-    if (r.ap) h += '<div class="regel">Oordeel kabinet: <b>' + esc(/^Niet beschikbaar/.test(r.ap) ? 'geen (gewijzigd stuk)' : r.ap) + '</b></div>';
-    h += '<div class="uitslag ' + r.r + '">' + uitslagTekst(r) + ' <span>' + esc(zetelTekst(r)) + '</span></div>';
-    if (r.h) h += '<div class="regel">Hoofdelijke stemming (elk Kamerlid apart)</div>';
+    var h = '<div class="kaart' + (open ? ' metplaatje' : '') + '" id="k-' + r.id + '">';
+    var tekstknop = r.di ? '<button class="knop tekstknop" data-tekst="' + r.id + '">' + (staat.tekstOpen[r.id] ? 'Verberg tekst ▴' : 'Toon tekst ▾') + '</button>' +
+      '<div class="tekstvak" id="tv-' + r.id + '">' + (staat.tekstOpen[r.id] && (tekstCache()[r.di] || {}).a ? tekstHtml(r) : '') + '</div>' : '';
     if (open) {
+      /* open kaartje: het hele deelplaatje (zelfde als Deel als plaatje) bovenaan; daaronder door scrollen de inhoud */
+      h += '<img class="deelplaatje" alt="' + esc(kopTitel(r) + ' – ' + uitslagTekst(r) + ' ' + zetelTekst(r)) + '" src="' + plaatjeUrl(r) + '">';
+      h += tekstknop;
+      if (r.h) h += '<div class="regel">Hoofdelijke stemming (elk Kamerlid apart)</div>';
       h += partijenHtml(r);
       if (Object.keys(r.p).some(function (n) { return typeof r.p[n] !== 'string'; })) h += '<div class="noot">½ = fractie stemde verdeeld.</div>';
       if (r.vg) h += '<div class="noot">Achteraf als vergissing gemeld door: ' + r.vg.map(label).map(esc).join(', ') + '. De uitslag blijft zoals gestemd.</div>';
       if (r.ti && r.o && r.ti !== r.o) h += '<div class="noot">Hoort bij: ' + esc(r.ti) + '</div>';
-      if (r.di) h += '<button class="knop tekstknop" data-tekst="' + r.id + '">' + (staat.tekstOpen[r.id] ? 'Verberg tekst ▴' : 'Toon tekst ▾') + '</button>' +
-        '<div class="tekstvak" id="tv-' + r.id + '">' + (staat.tekstOpen[r.id] ? tekstHtml(r) : '') + '</div>';
       h += '<a class="link" href="' + esc(L.tkLink(r)) + '" target="_blank" rel="noopener">Bekijk op tweedekamer.nl ›</a>';
       h += '<button class="knop deel" data-deel="' + r.id + '">Deel ↗︎</button>';
       if (!altijdOpen) h += '<button class="knop" data-dicht="' + r.id + '">Partijen verbergen ▴</button>';
-    } else h += '<button class="knop" data-open="' + r.id + '">Toon partijen ▾</button>';
-    return h + '</div>';
+      return h + '</div>';
+    }
+    h += '<div class="kop"><span class="datum">' + datumNL(r.d) + '</span><span class="soort">' + esc(soortLabel(r)) + '</span></div>' +
+      '<div class="titel">' + esc(r.o || r.ti) + '</div>';
+    if (r.ks) h += '<div class="regel">Kamerstuk <b>' + esc(r.ks) + '</b></div>';
+    if (r.ap) h += '<div class="regel">Oordeel kabinet: <b>' + esc(/^Niet beschikbaar/.test(r.ap) ? 'geen (gewijzigd stuk)' : r.ap) + '</b></div>';
+    h += '<div class="uitslag ' + r.r + '">' + uitslagTekst(r) + ' <span>' + esc(zetelTekst(r)) + '</span></div>';
+    /* Toon tekst direct onder de uitslag */
+    h += tekstknop;
+    if (r.h) h += '<div class="regel">Hoofdelijke stemming (elk Kamerlid apart)</div>';
+    return h + '<button class="knop" data-open="' + r.id + '">Toon partijen ▾</button></div>';
   }
 
   /* ---------- schermen ---------- */
@@ -165,7 +176,8 @@
     if (!alleenLijst) h += filterHtml(false) + '<div id="lijst"></div>';
     if (!alleenLijst) main.innerHTML = h;
     var l = document.getElementById('lijst');
-    var lh = '<div class="telling">' + getal(lijst.length) + ' stemmingen, nieuwste eerst</div>';
+    /* telling alleen bij een filter: zonder filter staat het aantal al bovenin, zo komt het eerste kaartje hoger */
+    var lh = (staat.q || staat.soort !== 'Alles' || staat.datum) ? '<div class="telling">' + getal(lijst.length) + ' stemmingen, nieuwste eerst</div>' : '';
     lh += lijst.slice(0, staat.toon).map(function (r) { return kaartHtml(r); }).join('');
     if (!lijst.length) lh += '<div class="leeg">Niets gevonden.</div>';
     if (lijst.length > staat.toon) lh += '<button class="knop" id="meer">Toon meer (' + getal(staat.toon) + ' van ' + getal(lijst.length) + ')</button>';
@@ -260,6 +272,15 @@
     return (c.k ? c.k.toUpperCase() + '\n' : '') + (c.d ? c.d + '\n' : '') + '\n' + c.a.join('\n\n');
   }
 
+  /* ---------- deelplaatje bovenaan het open kaartje (zelfde canvas als Deel als plaatje), max 12 in geheugen ---------- */
+  var PLAATJES = {}, PLAATJES_VOLGORDE = [];
+  function plaatjeUrl(r) {
+    if (!PLAATJES[r.id]) {
+      PLAATJES[r.id] = tekenKaart(r).toDataURL('image/png'); PLAATJES_VOLGORDE.push(r.id);
+      if (PLAATJES_VOLGORDE.length > 12) delete PLAATJES[PLAATJES_VOLGORDE.shift()];
+    }
+    return PLAATJES[r.id];
+  }
   function koppelDeelKaart(el) {
     koppelTekst(el);
     el.querySelectorAll('[data-deel]').forEach(function (b) { b.onclick = function () { deelKaart(BYID[b.dataset.deel]); }; });
@@ -298,7 +319,8 @@
     }
     var lijst = mijn.filter(function (r) { return past(r, n); });
     HUIDIG = { soort: 'partij', n: n, lijst: lijst };
-    var lh = '<div class="telling">' + getal(lijst.length) + ' stemmingen, nieuwste eerst</div>';
+    /* telling alleen bij een filter: zonder filter staat het aantal al bovenin, zo komt het eerste kaartje hoger */
+    var lh = (staat.q || staat.soort !== 'Alles' || staat.datum) ? '<div class="telling">' + getal(lijst.length) + ' stemmingen, nieuwste eerst</div>' : '';
     if (lijst.length) lh += '<button class="knop deel" id="deel-lijst">Deel deze lijst ↗︎</button>';
     lh += lijst.slice(0, staat.toon).map(function (r) {
       var v = r.p[n], c = stemCode(v);
@@ -389,7 +411,8 @@
     }
     var lijst = basis.filter(function (r) { return past(r, null, groep); });
     HUIDIG = { soort: 'vergelijk', groep: groep, lijst: lijst, tel: tel };
-    var lh = '<div class="telling">' + getal(lijst.length) + ' stemmingen, nieuwste eerst</div>';
+    /* telling alleen bij een filter: zonder filter staat het aantal al bovenin, zo komt het eerste kaartje hoger */
+    var lh = (staat.q || staat.soort !== 'Alles' || staat.datum) ? '<div class="telling">' + getal(lijst.length) + ' stemmingen, nieuwste eerst</div>' : '';
     lh += lijst.slice(0, staat.toon).map(function (r) {
       var c = eensCode(r, groep);
       var stemmen = groep.map(function (n) {
