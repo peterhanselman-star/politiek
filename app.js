@@ -5,6 +5,12 @@
   var ALLES = [], BYID = {}, META = {}, PARTIJEN = [];
   var staat = { soort: 'Alles', q: '', datum: '', stem: 'Alles', eens: 'Alles', toon: 30, open: {}, kies: [], tekstOpen: {} };
   var main = document.getElementById('main');
+  var RENDER_GEN = 0, EERSTE_KAARTEN = 20;
+  var THEMA_AUTO = {}, THEMA_INDEX = null, THEMA_OV = null, themaRev = 0;
+  var themaBezig = false, themaWacht = [], themaBouwId = 0;
+  var TAB_TOP = { '#/': 1, '#/themas': 1, '#/partijen': 1 };
+  var tabBewaar = {};
+  var liveBezig = false, routeWacht = false;
   var MAAND = ['januari','februari','maart','april','mei','juni','juli','augustus','september','oktober','november','december'];
   var DAG = ['zondag','maandag','dinsdag','woensdag','donderdag','vrijdag','zaterdag'];
   var SOORTEN = [['Alles','Alles'],['Motie','Moties'],['Wet','Wetten'],['Amendement','Amendementen'],['Overig','Overig']];
@@ -34,6 +40,9 @@
     PARTIJEN = Object.keys(gezien).map(function (n) {
       return { n: n, laatst: gezien[n], oud: !!((META.namen && META.namen[n] && META.namen[n].tot) || (laatsteDag && gezien[n] < verschuif(laatsteDag, -30))) };
     }).sort(function (a, b) { return (a.oud - b.oud) || (zetels(b.n) - zetels(a.n)) || a.n.localeCompare(b.n); });
+    THEMA_INDEX = null;
+    themaBouwId++;
+    themaBezig = false;
   }
   function verschuif(d, dagen) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + dagen); return x.toISOString().slice(0, 10); }
 
@@ -50,6 +59,7 @@
       zetAlles(lijst);
       zetStatus(c && c.tijd ? 'Bijgewerkt ' + tijdTekst(c.tijd) : 'Lijst tot ' + kortDatum(ALLES[0].d));
       route();
+      startThemaVooraf();
       bijwerken();
     }).catch(function (e) { main.innerHTML = '<div class="leeg">Kon de gegevens niet laden.</div>'; });
   }
@@ -66,16 +76,26 @@
     if (!ALLES.length || !navigator.onLine && navigator.onLine !== undefined) return;
     var vanaf = verschuif(ALLES[0].d, -14);
     zetStatus('nieuwe stemmingen ophalen…');
+    liveBezig = true;
     L.fetchSince(vanaf).then(function (nieuw) {
       if (!nieuw.length) throw new Error('leeg');
       var oudAantal = ALLES.length, oudEerste = ALLES[0].id;
       var lijst = ALLES.filter(function (r) { return r.d < vanaf; }).concat(nieuw);
-      zetAlles(lijst);
       var tijd = new Date().toISOString();
-      try { localStorage.setItem(CACHE_KEY, JSON.stringify({ vanaf: vanaf, tijd: tijd, recs: nieuw })); } catch (e) {}
-      zetStatus('Bijgewerkt ' + tijdTekst(tijd));
-      if (ALLES.length !== oudAantal || ALLES[0].id !== oudEerste) route(true);
+      function afronden() {
+        zetAlles(lijst);
+        var moet = ALLES.length !== oudAantal || ALLES[0].id !== oudEerste;
+        zetStatus('Bijgewerkt ' + tijdTekst(tijd));
+        tabBewaar = {};
+        startThemaVooraf();
+        if (moet) { pendingLiveRoute = true; planLiveRoute(); }
+        setTimeout(function () {
+          try { localStorage.setItem(CACHE_KEY, JSON.stringify({ vanaf: vanaf, tijd: tijd, recs: nieuw })); } catch (e) {}
+        }, 0);
+      }
+      setTimeout(function () { afronden(); liveBezig = false; }, 0);
     }).catch(function () {
+      liveBezig = false;
       var c = leesCache();
       zetStatus('Geen verbinding · ' + (c && c.tijd ? 'stand van ' + tijdTekst(c.tijd) : 'lijst tot ' + kortDatum(ALLES[0].d)));
     });
@@ -188,19 +208,84 @@
 
   /* ---------- thema's ---------- */
   var THEMA_KEY = 'politiek-themas-v1';
-  function themaOverrides() { try { return JSON.parse(localStorage.getItem(THEMA_KEY)) || {}; } catch (e) { return {}; } }
-  function themaId(r) { return themaOverrides()[r.id] || L.themaVan(r); }
+  function themaOverrides() {
+    if (THEMA_OV) return THEMA_OV;
+    try { THEMA_OV = JSON.parse(localStorage.getItem(THEMA_KEY)) || {}; } catch (e) { THEMA_OV = {}; }
+    return THEMA_OV;
+  }
+  function autoThema(r) {
+    if (!r) return 'overig';
+    if (THEMA_AUTO[r.id] != null) return THEMA_AUTO[r.id];
+    return (THEMA_AUTO[r.id] = L.themaVan(r));
+  }
+  function themaId(r) { return themaOverrides()[r.id] || autoThema(r); }
+  function bouwThemaIndex() {
+    var ov = themaOverrides(), i, r, id;
+    THEMA_INDEX = {};
+    L.THEMAS.forEach(function (t) { THEMA_INDEX[t.id] = []; });
+    for (i = 0; i < ALLES.length; i++) {
+      r = ALLES[i];
+      id = ov[r.id] || autoThema(r);
+      if (!THEMA_INDEX[id]) THEMA_INDEX[id] = [];
+      THEMA_INDEX[id].push(r);
+    }
+  }
+  function wanneerThemasKlaar(fn) {
+    if (THEMA_INDEX) { fn(); return; }
+    themaWacht.push(fn);
+    if (themaBezig) return;
+    themaBezig = true;
+    var mijn = ++themaBouwId, i = 0;
+    function stuk() {
+      if (mijn !== themaBouwId) {
+        themaBezig = false;
+        if (themaWacht.length) wanneerThemasKlaar(function () {});
+        return;
+      }
+      var n = ALLES.length;
+      if (!n) { klaar(); return; }
+      var cached = THEMA_AUTO[ALLES[i].id] != null;
+      var eind = Math.min(i + (cached ? 400 : 40), n);
+      for (; i < eind; i++) autoThema(ALLES[i]);
+      if (i < n) setTimeout(stuk, 0);
+      else klaar();
+    }
+    function klaar() {
+      if (mijn !== themaBouwId) {
+        themaBezig = false;
+        if (themaWacht.length) wanneerThemasKlaar(function () {});
+        return;
+      }
+      bouwThemaIndex();
+      themaBezig = false;
+      var w = themaWacht; themaWacht = [];
+      w.forEach(function (f) { f(); });
+    }
+    setTimeout(stuk, 0);
+  }
+  function startThemaVooraf() { wanneerThemasKlaar(function () {}); }
   function zetThema(id, th) {
-    var o = themaOverrides(), auto = L.themaVan(BYID[id]);
+    var r = BYID[id], o = themaOverrides(), auto = autoThema(r);
+    var oud = o[id] || auto;
     if (!th || th === auto) delete o[id]; else o[id] = th;
+    THEMA_OV = o;
     try { localStorage.setItem(THEMA_KEY, JSON.stringify(o)); } catch (e) {}
+    var nieuw = o[id] || auto;
+    if (THEMA_INDEX && oud !== nieuw) {
+      THEMA_INDEX[oud] = (THEMA_INDEX[oud] || []).filter(function (x) { return x.id !== id; });
+      if (!THEMA_INDEX[nieuw]) THEMA_INDEX[nieuw] = [];
+      THEMA_INDEX[nieuw].push(r);
+      THEMA_INDEX[nieuw].sort(L.sortNieuwste);
+    }
+    themaRev++;
+    tabBewaar = {};
   }
   function themaRegelHtml(r) {
-    var id = themaId(r), gekozen = themaOverrides()[r.id];
+    var id = themaId(r), auto = autoThema(r), gekozen = themaOverrides()[r.id];
     var h = '<div class="themaregel"><span class="themalabel">' + esc(L.themaNaam(id)) + '</span>';
     h += '<label class="themakies">Wijzig <select data-thema="' + r.id + '" aria-label="Wijzig thema">';
     L.THEMAS.forEach(function (t) {
-      h += '<option value="' + t.id + '"' + (t.id === id ? ' selected' : '') + '>' + esc(t.naam) + (t.id === L.themaVan(r) && gekozen ? ' (automatisch)' : '') + '</option>';
+      h += '<option value="' + t.id + '"' + (t.id === id ? ' selected' : '') + '>' + esc(t.naam) + (t.id === auto && gekozen ? ' (automatisch)' : '') + '</option>';
     });
     return h + '</select></label></div>';
   }
@@ -215,7 +300,50 @@
       };
     });
   }
-  function stemmingenInThema(th) { return ALLES.filter(function (r) { return themaId(r) === th; }); }
+  function stemmingenInThema(th) {
+    if (!THEMA_INDEX) bouwThemaIndex();
+    return THEMA_INDEX[th] || [];
+  }
+  function meerHtml(toon, tot) {
+    return '<button class="knop" id="meer">Toon meer (' + getal(toon) + ' van ' + getal(tot) + ')</button>';
+  }
+  function zetScrollMeer(fn) {
+    if (window.__politiekScrollMeer) window.removeEventListener('scroll', window.__politiekScrollMeer);
+    window.__politiekScrollMeer = function () {
+      if (!fn) return;
+      var meer = document.getElementById('meer');
+      if (!meer) return;
+      if (meer.getBoundingClientRect().top < window.innerHeight + 500) fn();
+    };
+    window.addEventListener('scroll', window.__politiekScrollMeer, { passive: true });
+  }
+  function koppelMeer(onMeer) {
+    var m = document.getElementById('meer');
+    if (m) m.onclick = onMeer;
+    zetScrollMeer(m ? onMeer : null);
+  }
+  function renderKaarten(el, lijst, prefix, leeg, onMeer) {
+    var gen = RENDER_GEN, toon = staat.toon, i;
+    var eerste = Math.min(EERSTE_KAARTEN, toon, lijst.length);
+    var lh = prefix || '';
+    for (i = 0; i < eerste; i++) lh += kaartHtml(lijst[i]);
+    if (!lijst.length) lh += leeg || '';
+    if (lijst.length > toon) lh += meerHtml(toon, lijst.length);
+    el.innerHTML = lh;
+    koppelDeelKaart(el);
+    koppelMeer(onMeer);
+    if (eerste < Math.min(toon, lijst.length)) {
+      setTimeout(function () {
+        if (gen !== RENDER_GEN || !el.parentNode) return;
+        var meer = document.getElementById('meer');
+        var tmp = document.createElement('div'), h = '', j;
+        for (j = eerste; j < Math.min(toon, lijst.length); j++) h += kaartHtml(lijst[j]);
+        tmp.innerHTML = h;
+        while (tmp.firstChild) el.insertBefore(tmp.firstChild, meer);
+        koppelDeelKaart(el);
+      }, 0);
+    }
+  }
   function themaStats(th) {
     var lijst = stemmingenInThema(th), uit = [];
     PARTIJEN.filter(function (p) { return !p.oud; }).forEach(function (p) {
@@ -228,15 +356,24 @@
     });
     return uit;
   }
-  function schermThemas() {
-    zetNav('th', "Thema's");
+  function tekenThemas() {
     var h = '<div class="telling">Stemmingen automatisch in een thema gezet. Tik op een thema voor de kaartjes. Je kunt het thema per motie wijzigen.</div><div class="themalijst">';
     L.THEMAS.forEach(function (t) {
-      var n = stemmingenInThema(t.id).length;
+      var n = (THEMA_INDEX[t.id] || []).length;
       h += '<button class="themakn" data-th="' + t.id + '"><span class="tn">' + esc(t.naam) + '</span><span class="ta">' + getal(n) + '</span></button>';
     });
     main.innerHTML = h + '</div>';
     main.querySelectorAll('[data-th]').forEach(function (b) { b.onclick = function () { go('#/thema/' + b.dataset.th); }; });
+  }
+  function schermThemas() {
+    zetNav('th', "Thema's");
+    if (THEMA_INDEX) { tekenThemas(); return; }
+    var gen = RENDER_GEN;
+    main.innerHTML = '<div class="telling">Thema\'s indelen…</div>';
+    wanneerThemasKlaar(function () {
+      if (gen !== RENDER_GEN) return;
+      tekenThemas();
+    });
   }
   function partijBalkHtml(s) {
     var tot = s.v + s.t, pv = tot ? Math.round(100 * s.v / tot) : 0, pt = tot ? 100 - pv : 0;
@@ -247,6 +384,13 @@
   function schermThema(th, partij, alleenLijst) {
     var meta = L.THEMAS.filter(function (t) { return t.id === th; })[0];
     if (!meta) { main.innerHTML = '<div class="leeg">Onbekend thema.</div>'; return; }
+    zetNav('th', meta.naam);
+    if (!THEMA_INDEX) {
+      var genW = RENDER_GEN;
+      if (!alleenLijst) main.innerHTML = '<div class="telling">Thema\'s indelen…</div>';
+      wanneerThemasKlaar(function () { if (genW === RENDER_GEN) schermThema(th, partij); });
+      return;
+    }
     var lijst = stemmingenInThema(th);
     if (partij) lijst = lijst.filter(function (r) { var s = r.p[partij]; return s === 'V' || s === 'T' || s === 'N' || (s && typeof s !== 'string'); });
     zetNav('th', meta.naam);
@@ -275,13 +419,7 @@
       main.querySelectorAll('[data-p]').forEach(function (b) { b.onclick = function () { go('#/thema/' + th + '/partij/' + encodeURIComponent(b.dataset.p)); }; });
     }
     var l = document.getElementById('lijst');
-    var slice = lijst.slice(0, staat.toon);
-    var lh = slice.map(function (r) { return kaartHtml(r); }).join('');
-    if (!lijst.length) lh += '<div class="leeg">Geen stemmingen in dit thema.</div>';
-    if (lijst.length > staat.toon) lh += '<button class="knop" id="meer">Toon meer (' + getal(staat.toon) + ' van ' + getal(lijst.length) + ')</button>';
-    l.innerHTML = lh;
-    koppelDeelKaart(l);
-    var m = document.getElementById('meer'); if (m) m.onclick = function () { staat.toon += 30; schermThema(th, partij, true); };
+    renderKaarten(l, lijst, '', '<div class="leeg">Geen stemmingen in dit thema.</div>', function () { staat.toon += 30; schermThema(th, partij, true); });
   }
 
   /* ---------- schermen ---------- */
@@ -293,13 +431,8 @@
     if (!alleenLijst) main.innerHTML = h;
     var l = document.getElementById('lijst');
     /* telling alleen bij een filter: zonder filter staat het aantal al bovenin, zo komt het eerste kaartje hoger */
-    var lh = (staat.q || staat.soort !== 'Alles' || staat.datum) ? '<div class="telling">' + getal(lijst.length) + ' stemmingen, nieuwste eerst</div>' : '';
-    lh += lijst.slice(0, staat.toon).map(function (r) { return kaartHtml(r); }).join('');
-    if (!lijst.length) lh += '<div class="leeg">Niets gevonden.</div>';
-    if (lijst.length > staat.toon) lh += '<button class="knop" id="meer">Toon meer (' + getal(staat.toon) + ' van ' + getal(lijst.length) + ')</button>';
-    l.innerHTML = lh;
-    koppelDeelKaart(l);
-    var m = document.getElementById('meer'); if (m) m.onclick = function () { staat.toon += 30; schermStemmingen(true); };
+    var prefix = (staat.q || staat.soort !== 'Alles' || staat.datum) ? '<div class="telling">' + getal(lijst.length) + ' stemmingen, nieuwste eerst</div>' : '';
+    renderKaarten(l, lijst, prefix, '<div class="leeg">Niets gevonden.</div>', function () { staat.toon += 30; schermStemmingen(true); });
     if (!alleenLijst) koppelFilters(function (q) { if (q) schermStemmingen(true); else schermStemmingen(); });
   }
   function vervangKaart(id) {
@@ -766,12 +899,71 @@
     document.getElementById('nav-th').className = welk === 'th' ? 'aan' : '';
     document.getElementById('nav-pa').className = welk === 'pa' ? 'aan' : '';
   }
+  function zetNavVoor(h) {
+    h = h || '#/';
+    if (h === '#/themas') zetNav('th', "Thema's");
+    else if (h.indexOf('#/thema/') === 0) {
+      var tid = decodeURIComponent(h.slice(8).split('/partij/')[0]);
+      zetNav('th', L.themaNaam(tid));
+    } else if (h === '#/partijen') zetNav('pa', 'Partijen');
+    else if (h.indexOf('#/partij/') === 0) zetNav('pa', label(decodeURIComponent(h.slice(9))));
+    else if (h.indexOf('#/stemming/') === 0) zetNav(null, 'Stemming');
+    else if (h === '#/kies' || h.indexOf('#/vergelijk/') === 0) zetNav('st', h === '#/kies' ? 'Kies partijen' : 'Vergelijken');
+    else zetNav('st', 'Stemmingen');
+  }
+  function dataSleutel() { return ALLES.length + ':' + (ALLES[0] && ALLES[0].id) + ':' + themaRev; }
+  function bewaarHuidigTab(h) {
+    if (!TAB_TOP[h] || !main.firstChild) return;
+    if (h === '#/themas' && !THEMA_INDEX) return;
+    var f = document.createDocumentFragment();
+    while (main.firstChild) f.appendChild(main.firstChild);
+    tabBewaar[h] = {
+      key: dataSleutel(),
+      dom: f,
+      y: window.scrollY,
+      toon: staat.toon, q: staat.q, soort: staat.soort, datum: staat.datum, stem: staat.stem, eens: staat.eens
+    };
+  }
+  function herstelTab(h) {
+    var c = tabBewaar[h];
+    if (!c || c.key !== dataSleutel() || !c.dom) return false;
+    while (main.firstChild) main.removeChild(main.firstChild);
+    main.appendChild(c.dom);
+    tabBewaar[h] = null;
+    staat.toon = c.toon; staat.q = c.q; staat.soort = c.soort; staat.datum = c.datum; staat.stem = c.stem; staat.eens = c.eens;
+    window.scrollTo(0, c.y);
+    var meer = document.getElementById('meer');
+    if (meer && meer.onclick) zetScrollMeer(meer.onclick);
+    else zetScrollMeer(null);
+    return true;
+  }
+  var pendingLiveRoute = false;
+  function planLiveRoute() {
+    if (!pendingLiveRoute || routeWacht) return;
+    pendingLiveRoute = false;
+    tabBewaar = {};
+    setTimeout(function () { route(true); }, 0);
+  }
 
-  window.go = function (h) { if (location.hash === h) route(); else location.hash = h; };
+  window.go = function (h) {
+    zetNavVoor(h);
+    routeWacht = true;
+    if (location.hash === h) route(); else location.hash = h;
+  };
   var vorige = '';
   function route(stil) {
     var h = location.hash || '#/';
     var y = window.scrollY;
+    RENDER_GEN++;
+    if (!stil) zetNavVoor(h);
+    if (!stil && vorige && vorige !== h && TAB_TOP[vorige]) bewaarHuidigTab(vorige);
+    if (!stil && TAB_TOP[h] && herstelTab(h)) {
+      zetNavVoor(h);
+      routeWacht = false;
+      vorige = h;
+      planLiveRoute();
+      return;
+    }
     if (h !== vorige && !stil && h.indexOf('#/stemming/') !== 0) {
       staat.toon = 30;
       /* Ander scherm (niet terug van een stemming): zoekfilters leegmaken. */
@@ -788,10 +980,29 @@
       schermThema(decodeURIComponent(tp[0]), tp[1] ? decodeURIComponent(tp[1]) : '');
     }
     else schermStemmingen();
-    if (stil) window.scrollTo(0, y); else if (h.indexOf('#/stemming/') !== 0) window.scrollTo(0, 0);
+    if (stil) window.scrollTo(0, y); else if (h.indexOf('#/stemming/') !== 0 && !(TAB_TOP[h] && tabBewaar[h])) window.scrollTo(0, 0);
+    routeWacht = false;
     vorige = h;
+    planLiveRoute();
   }
   window.addEventListener('hashchange', function () { route(); });
+  function koppelNav() {
+    var knoppen = [['nav-st', '#/'], ['nav-th', '#/themas'], ['nav-pa', '#/partijen']];
+    knoppen.forEach(function (x) {
+      var b = document.getElementById(x[0]), gaat = false;
+      b.addEventListener('pointerdown', function (e) {
+        if (e.button && e.button !== 0) return;
+        gaat = true;
+        go(x[1]);
+      });
+      b.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (gaat) { gaat = false; return; }
+        go(x[1]);
+      });
+    });
+  }
+  koppelNav();
   window.Politiek = { staat: staat, route: route, alle: function () { return ALLES; }, huidig: function () { return HUIDIG; },
     kaartTekst: function (id) { return kaartTekst(BYID[id]); }, kopTitel: function (id) { return kopTitel(BYID[id]); }, titelOpKaart: function (id) { return titelOpKaart(BYID[id]); }, themaId: function (id) { return themaId(BYID[id]); }, themaOverrides: themaOverrides, tekstCache: tekstCache, deelTekstKaart: function (id) { var r = BYID[id], t = kaartTekst(r), mt = tekstVoorDelen(r); if (mt) { var reg = t.split('\n'); var l = reg.pop(); t = reg.join('\n') + '\n— Tekst —\n' + mt + '\n\n' + l; } return t; }, plaatje: function (id) { return tekenKaart(BYID[id]).toDataURL('image/png'); }, kopVoor: kopTitel, partijTekst: partijTekst, vergelijkTekst: vergelijkTekst, telEens: telEens, waLink: waLink, mailLink: mailLink, pasIn: pasIn, deelPaneel: deelPaneel };
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});

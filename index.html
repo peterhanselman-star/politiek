@@ -69,7 +69,7 @@ main{padding:8px 12px 0}
 .samenv b{display:block;font-size:26px}
 .samenv .V b{color:var(--groen)}.samenv .T b{color:var(--rood)}.samenv .N b{color:var(--grijs)}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;background:rgba(18,18,18,.98);border-top:1px solid #333;padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;font-size:22px;font-weight:800;padding:18px 0 20px;background:none;border:0;color:var(--grijs)}
+nav button{flex:1;font-size:22px;font-weight:800;padding:18px 0 20px;background:none;border:0;color:var(--grijs);touch-action:manipulation}
 nav button.aan{color:var(--txt)}
 .leeg{font-size:22px;color:var(--sub);text-align:center;padding:30px 10px}
 
@@ -152,7 +152,7 @@ nav button{font-size:20px;padding:16px 4px 18px}
 <body>
 <header><h1 id="kop">Stemmingen</h1><div class="status" id="status">Laden…</div></header>
 <main id="main"></main>
-<nav><button id="nav-st" onclick="go('#/')">Stemmingen</button><button id="nav-th" onclick="go('#/themas')">Thema's</button><button id="nav-pa" onclick="go('#/partijen')">Partijen</button></nav>
+<nav><button type="button" id="nav-st">Stemmingen</button><button type="button" id="nav-th">Thema's</button><button type="button" id="nav-pa">Partijen</button></nav>
 <script src="lib.js"></script>
 <script src="pdftekst.js"></script>
 <script src="app.js"></script>

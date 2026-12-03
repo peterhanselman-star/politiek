@@ -106,7 +106,9 @@
       }).then(function (j) {
         (j.value || []).forEach(function (b) { var c = compact(b); if (c) out.push(c); });
         if (onPage) onPage(out.length);
-        if ((j.value || []).length === 250) return next(skip + 250);
+        if ((j.value || []).length === 250) {
+          return new Promise(function (resolve) { setTimeout(function () { resolve(next(skip + 250)); }, 0); });
+        }
         return out;
       });
     }
@@ -178,17 +180,25 @@
       .replace(/[óòôö]/g, 'o').replace(/[úùûü]/g, 'u').replace(/ç/g, 'c')
       .replace(/ij/g, 'y').replace(/[^a-z0-9+]+/g, ' ').replace(/\s+/g, ' ').trim();
   }
-  function heeft(t, wrd) {
-    if (wrd.indexOf(' ') >= 0) return (' ' + t + ' ').indexOf(' ' + wrd + ' ') >= 0;
+  function heeft(t, wrd, padded, set) {
+    if (wrd.indexOf(' ') >= 0) return (padded || (' ' + t + ' ')).indexOf(' ' + wrd + ' ') >= 0;
+    if (wrd.length >= 5) return t.indexOf(wrd) >= 0;
+    if (set) return !!set[wrd];
     var tok = t.split(' '), i;
-    for (i = 0; i < tok.length; i++) {
-      if (tok[i] === wrd) return true;
-      if (wrd.length >= 5 && tok[i].indexOf(wrd) >= 0) return true;
-    }
+    for (i = 0; i < tok.length; i++) if (tok[i] === wrd) return true;
     return false;
   }
   function heeftEen(t, lijst) { for (var i = 0; i < lijst.length; i++) if (heeft(t, lijst[i])) return true; return false; }
-  function tel(t, lijst) { var n = 0; for (var i = 0; i < lijst.length; i++) if (heeft(t, lijst[i])) n++; return n; }
+  function tel(t, lijst, padded, set) {
+    var n = 0, i;
+    for (i = 0; i < lijst.length; i++) if (heeft(t, lijst[i], padded, set)) n++;
+    return n;
+  }
+  function woordSet(t) {
+    var o = {}, tok = t ? t.split(' ') : [], i;
+    for (i = 0; i < tok.length; i++) o[tok[i]] = 1;
+    return o;
+  }
 
   /* Trefwoorden: losse woorden na normalisatie (ij→y, dus 'asiel' blijft, 'vrijheid' ok). Samenstellingen als geheel. */
   var WOORDEN = {
@@ -292,12 +302,14 @@
     function add(id, n, uitO) { if (!id || id === 'overig') return; score[id] = (score[id] || 0) + n; if (uitO) oScore[id] = (oScore[id] || 0) + n; }
     var ti = r.ti || '', o = r.o || '', ks = r.ks || '';
     var to = norm(o), tti = norm(ti);
+    var po = ' ' + to + ' ', pti = ' ' + tti + ' ';
+    var so = woordSet(to), sti = woordSet(tti);
 
     var i, k, n;
     for (k in WOORDEN) {
-      n = tel(to, WOORDEN[k]);
+      n = tel(to, WOORDEN[k], po, so);
       if (n) add(k, Math.min(12, n * 4), true);
-      n = tel(tti, WOORDEN[k]);
+      n = tel(tti, WOORDEN[k], pti, sti);
       if (n) add(k, Math.min(10, n * 4));
     }
     /* Isolatie bij Groningen is woningversterking, geen klimaatmaatregel. */
