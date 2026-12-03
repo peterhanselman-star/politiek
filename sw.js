@@ -1,5 +1,5 @@
 /* Politiek service worker: app-bestanden offline; data.json eerst van netwerk. */
-var CACHE = 'politiek-v4';
+var CACHE = 'politiek-v5';
 var BESTANDEN = ['./', 'index.html', 'app.js', 'lib.js', 'pdftekst.js', 'manifest.json', 'data.json', 'apple-touch-icon-v1.png', 'icon-192-v1.png', 'icon-512-v1.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(BESTANDEN); })); self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k !== CACHE; }).map(function (k) { return caches.delete(k); })); })); self.clients.claim(); });
