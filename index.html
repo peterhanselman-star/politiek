@@ -122,12 +122,37 @@ body.met-balk{padding-bottom:calc(200px + env(safe-area-inset-bottom))}
 .laden::before{content:'';display:inline-block;width:20px;height:20px;margin-right:10px;vertical-align:-3px;border:3px solid #555;border-top-color:#fff;border-radius:50%;animation:draai 1s linear infinite}
 @keyframes draai{to{transform:rotate(360deg)}}
 .fout{font-size:22px;font-weight:700;color:var(--rood);padding:8px 0}
+.themaregel{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:4px 0 6px;flex-wrap:wrap}
+.themalabel{font-size:20px;font-weight:700;background:#2c2c2e;color:#fff;padding:5px 12px;border-radius:12px;white-space:nowrap}
+.themakies{font-size:20px;font-weight:600;color:var(--sub);display:flex;align-items:center;gap:6px}
+.themakies select{font-size:20px;font-weight:700;padding:6px 8px;border-radius:10px;border:2px solid #48484a;background:var(--card2);color:var(--txt);max-width:52vw;-webkit-appearance:none;appearance:none}
+.themalijst{display:flex;flex-direction:column;gap:8px}
+.themakn{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;background:var(--card);color:var(--txt);border:0;border-radius:18px;padding:16px 18px}
+.themakn .tn{font-size:22px;font-weight:800}
+.themakn .ta{font-size:26px;font-weight:900;margin-left:12px;white-space:nowrap}
+#overzicht{scroll-margin-top:90px;padding-top:8px;padding-bottom:8px}
+.themakoprij{margin:0 0 8px}
+.knop.naaroverzicht{margin-top:4px;margin-bottom:8px}
+.themapartijen{display:flex;flex-direction:column;gap:10px;margin:8px 0 16px}
+@media (min-width:800px){.themapartijen{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}}
+.tpartij{display:block;width:100%;text-align:left;background:var(--card);color:var(--txt);border:0;border-radius:18px;padding:14px 16px}
+.tpartij .tpn{font-size:24px;font-weight:800;margin-bottom:6px}
+.tpartij .tpct{font-size:22px;font-weight:800}
+.tpartij .tcijfers{font-size:20px;color:var(--sub);margin-top:4px}
+.tpartij .tvk{color:var(--groen);font-weight:700}
+.tpartij .ttk{color:var(--rood);font-weight:700}
+.tbalk{display:flex;height:14px;border-radius:8px;overflow:hidden;background:#2c2c2e;margin:6px 0 2px}
+.tbalk .tv{background:var(--groen);display:block;height:100%}
+.tbalk .tt{background:var(--rood);display:block;height:100%}
+.tbalk.leeg{background:#2c2c2e}
+nav button{font-size:20px;padding:16px 4px 18px}
+
 </style>
 </head>
 <body>
 <header><h1 id="kop">Stemmingen</h1><div class="status" id="status">Laden…</div></header>
 <main id="main"></main>
-<nav><button id="nav-st" onclick="go('#/')">Stemmingen</button><button id="nav-pa" onclick="go('#/partijen')">Partijen</button></nav>
+<nav><button id="nav-st" onclick="go('#/')">Stemmingen</button><button id="nav-th" onclick="go('#/themas')">Thema's</button><button id="nav-pa" onclick="go('#/partijen')">Partijen</button></nav>
 <script src="lib.js"></script>
 <script src="pdftekst.js"></script>
 <script src="app.js"></script>
